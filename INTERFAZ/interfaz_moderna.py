@@ -38,9 +38,7 @@ def F(tam: int = 10, negrita: bool = False):
     return (FAM, tam, "bold" if negrita else "normal")
 
 
-# ======================================================================
-# Lógica (sin Tkinter)
-# ======================================================================
+
 class Sistema:
     def __init__(self):
         self.admin = Administrador(1, "Ana", "ana@uni.edu", "admin123")
@@ -225,9 +223,7 @@ class Sistema:
         return creadas, pendientes
 
 
-# ======================================================================
-# Widgets propios
-# ======================================================================
+
 def _rr(c: tk.Canvas, x1, y1, x2, y2, r, **kw):
     pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
            x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
@@ -289,9 +285,7 @@ def aplicar_estilos(root: tk.Tk) -> None:
         root.option_add(f"*TCombobox*Listbox.{opcion}", valor)
 
 
-# ======================================================================
-# Páginas
-# ======================================================================
+
 class PaginaCrud(tk.Frame):
     """Formulario opcional + tabla. campos = [(etiqueta, 'texto'|'clave'|'lista', fuente)]."""
 
@@ -561,9 +555,7 @@ class ItemMenu(tk.Frame):
         self._pintar(False)
 
 
-# ======================================================================
-# Aplicación
-# ======================================================================
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -608,7 +600,7 @@ class App(tk.Tk):
         self.usuario = None
         self.mostrar_login()
 
-    # -- estructura ----------------------------------------------------------
+   
     def mis_horarios(self):
         return self.usuario.consultar_horario(list(self.sistema.gestor.horarios))
 

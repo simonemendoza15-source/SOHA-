@@ -336,6 +336,7 @@ class LaboratorioUniversitario(
         )
 
         Docente.__init__(
+            
             self,
             disponibilidad,
             preferencias,
