@@ -1,8 +1,9 @@
-from INTERFAZ.soha_modelo import DatoDuplicadoError, Horario, Paralelo
-
+# SRP: se encarga de administrar los grupos académicos.
 
 class GrupoAcademico:
+
     def __init__(self, codigo: str, carrera: str, semestre: int):
+
         if semestre <= 0:
             raise ValueError("El semestre debe ser mayor que cero")
 
@@ -20,28 +21,49 @@ class GrupoAcademico:
         return tuple(self._paralelos)
 
     def agregar_paralelo(self, paralelo: Paralelo) -> None:
+
         for existente in self._paralelos:
+
             if (existente.codigo == paralelo.codigo
                     and existente.materia.codigo == paralelo.materia.codigo):
+
                 raise DatoDuplicadoError(
                     "Ese paralelo de la materia ya pertenece al grupo"
                 )
 
         self._paralelos.append(paralelo)
 
-    def consultar_horario(self, horarios: list[Horario]) -> list[Horario]:
-        claves = {
-            (p.codigo, p.materia.codigo)
-            for p in self._paralelos
-        }
+    def consultar_horario(
+        self, horarios: Iterable[Horario]
+    ) -> list[Horario]:
 
-        return [
-            h for h in horarios
-            if (h.paralelo.codigo, h.paralelo.materia.codigo) in claves
-        ]
+        return ConsultaHorariosGrupo.consultar(self, horarios)
 
     def __str__(self) -> str:
+
         return (
             f"{self._codigo} | {self._carrera} | "
             f"Semestre {self._semestre}"
         )
+
+
+# SRP: clase independiente para consultar horarios.
+
+class ConsultaHorariosGrupo:
+
+    @staticmethod
+    def consultar(
+        grupo: GrupoAcademico,
+        horarios: Iterable[Horario]
+    ) -> list[Horario]:
+
+        claves = {
+            (p.codigo, p.materia.codigo)
+            for p in grupo.paralelos
+        }
+
+        return [
+            h for h in horarios
+            if (h.paralelo.codigo, h.paralelo.materia.codigo)
+            in claves
+        ]

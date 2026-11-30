@@ -1,6 +1,14 @@
+# SRP: administra la información del periodo académico.
+
 class PeriodoAcademico:
-    def __init__(self, codigo: str, fecha_inicio, fecha_fin):
-        from datetime import date
+
+    def __init__(
+        self,
+        codigo: str,
+        fecha_inicio: date,
+        fecha_fin: date,
+        gestor: GestorHorarios | None = None
+    ):
 
         if not isinstance(fecha_inicio, date):
             raise TypeError("fecha_inicio debe ser datetime.date")
@@ -16,7 +24,11 @@ class PeriodoAcademico:
         self._codigo = codigo
         self._fecha_inicio = fecha_inicio
         self._fecha_fin = fecha_fin
-        self._gestor = GestorHorarios()
+
+        # Inyección de dependencia.
+        self._gestor = (
+            gestor if gestor is not None else GestorHorarios()
+        )
 
     @property
     def codigo(self) -> str:
@@ -26,10 +38,12 @@ class PeriodoAcademico:
     def gestor(self) -> GestorHorarios:
         return self._gestor
 
-    def contiene_fecha(self, fecha) -> bool:
+    def contiene_fecha(self, fecha: date) -> bool:
+
         return self._fecha_inicio <= fecha <= self._fecha_fin
 
     def __str__(self) -> str:
+
         return (
             f"{self._codigo}: "
             f"{self._fecha_inicio} hasta {self._fecha_fin}"
