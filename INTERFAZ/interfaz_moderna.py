@@ -807,7 +807,7 @@ class App(tk.Tk):
                     ("Código", "Tipo", "Capacidad"),
                     lambda: [(e.codigo, e.tipo, e.capacidad) for e in a.espacios], s.crear_espacio)),
                 ("paralelos", "☰", "Paralelos", "Grupos de estudiantes por materia", crud(
-                    [("Código", "texto", None), ("Materia", "lista", lambda: a.materias), ("Estudiantes", "texto", None)],
+                    [("Curso", "texto", None), ("Materia", "lista", lambda: a.materias), ("Estudiantes", "texto", None)],
                     ("Paralelo", "Materia", "Estudiantes", "Horas asignadas", "Estado"),
                     lambda: [(p.codigo, p.materia.nombre, p.num_estudiantes,
                               f"{s.gestor.horas_asignadas(p):g} / {p.materia.horas_semanales}",

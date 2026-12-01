@@ -1,0 +1,56 @@
+[
+    {
+        "paralelo": "A",
+        "materia": "INF101",
+        "docente": 2,
+        "espacio": "A-101",
+        "dia": "Lunes",
+        "inicio": "08:00:00",
+        "fin": "10:00:00"
+    },
+    {
+        "paralelo": "A",
+        "materia": "INF101",
+        "docente": 2,
+        "espacio": "A-101",
+        "dia": "Martes",
+        "inicio": "07:00:00",
+        "fin": "08:00:00"
+    },
+    {
+        "paralelo": "A",
+        "materia": "INF101",
+        "docente": 2,
+        "espacio": "A-101",
+        "dia": "Miércoles",
+        "inicio": "07:00:00",
+        "fin": "08:00:00"
+    },
+    {
+        "paralelo": "A",
+        "materia": "INF102",
+        "docente": 2,
+        "espacio": "A-101",
+        "dia": "Lunes",
+        "inicio": "07:00:00",
+        "fin": "08:00:00"
+    },
+    {
+        "paralelo": "A",
+        "materia": "INF102",
+        "docente": 2,
+        "espacio": "A-101",
+        "dia": "Martes",
+        "inicio": "08:00:00",
+        "fin": "09:00:00"
+    },
+    {
+        "paralelo": "A",
+        "materia": "INF102",
+        "docente": 2,
+        "espacio": "A-101",
+        "dia": "Miércoles",
+        "inicio": "08:00:00",
+        "fin": "09:00:00"
+    }
+]

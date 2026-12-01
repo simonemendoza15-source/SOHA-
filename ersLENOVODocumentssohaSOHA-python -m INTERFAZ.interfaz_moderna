@@ -1,0 +1,164 @@
+[1mdiff --git a/INTERFAZ/interfaz_moderna.py b/INTERFAZ/interfaz_moderna.py[m
+[1mindex 59eb686..c8b735b 100644[m
+[1m--- a/INTERFAZ/interfaz_moderna.py[m
+[1m+++ b/INTERFAZ/interfaz_moderna.py[m
+[36m@@ -11,15 +11,23 @@[m [mfrom __future__ import annotations[m
+ [m
+ import tkinter as tk[m
+ from collections import Counter[m
+[31m-from datetime import datetime, time[m
+[32m+[m[32mfrom datetime import datetime, time, date[m
+ from tkinter import font as tkfont[m
+ from tkinter import ttk[m
+ [m
+[31m-from soha_modelo import ([m
+[31m-    DIAS, Administrador, BloqueHorario, ConflictoHorarioError, DatoDuplicadoError,[m
+[31m-    Docente, Espacio, Estudiante, GestorHorarios, Horario, Materia, Paralelo, Usuario,[m
+[32m+[m[32mfrom INTERFAZ.soha_modelo import ([m
+[32m+[m[32m    DIAS, Administrador, BloqueHorario,[m
+[32m+[m[32m    ConflictoHorarioError, DatoDuplicadoError,[m
+[32m+[m[32m    Docente, Espacio, Estudiante,[m
+[32m+[m[32m    GestorHorarios, Horario, Materia,[m
+[32m+[m[32m    Paralelo, Usuario[m
+ )[m
+ [m
+[32m+[m[32mfrom clases.grupo_academico import GrupoAcademico[m
+[32m+[m[32mfrom clases.periodo_academico import PeriodoAcademico[m
+[32m+[m[32mfrom clases.repositorio_horario import RepositorioHorarios[m
+[32m+[m[32mfrom clases.fachada_soha import FachadaSOHA[m
+[32m+[m
+ # ----------------------------------------------------------------------[m
+ # Paleta y tipografía[m
+ # ----------------------------------------------------------------------[m
+[36m@@ -40,13 +48,47 @@[m [mdef F(tam: int = 10, negrita: bool = False):[m
+ [m
+ [m
+ class Sistema:[m
+[32m+[m
+[32m+[m[41m    [m
+[32m+[m[41m    [m
+     def __init__(self):[m
+[31m-        self.admin = Administrador(1, "Ana", "ana@uni.edu", "admin123")[m
+[31m-        self.gestor = GestorHorarios()[m
+[32m+[m[32m        self.admin = Administrador([m
+[32m+[m[32m            1, "Ana", "ana@uni.edu", "admin123"[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m        # Periodo académico de demostración[m
+[32m+[m[32m        self.periodo = PeriodoAcademico([m
+[32m+[m[32m            "2026-2",[m
+[32m+[m[32m            date(2026, 9, 1),[m
+[32m+[m[32m            date(2027, 2, 28)[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m        # Compartir el mismo gestor de horarios[m
+[32m+[m[32m        self.gestor = self.periodo.gestor[m
+[32m+[m
+         self.estudiantes: list[Estudiante] = [][m
+         self.paralelos: list[Paralelo] = [][m
+[32m+[m
+[32m+[m[32m        # Repositorio y patrón Facade[m
+[32m+[m[32m        self.repositorio = RepositorioHorarios([m
+[32m+[m[32m            "horarios.json"[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m        self.fachada = FachadaSOHA([m
+[32m+[m[32m            self.repositorio,[m
+[32m+[m[32m            self.repositorio[m
+[32m+[m[32m        )[m
+[32m+[m
+         self._sembrar()[m
+ [m
+[32m+[m[32m        # Grupo académico de demostración[m
+[32m+[m[32m        self.grupo = GrupoAcademico([m
+[32m+[m[32m            "G01", "Software", 4[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m        for paralelo in self.paralelos:[m
+[32m+[m[32m            self.grupo.agregar_paralelo(paralelo)[m
+[32m+[m
+     def _sembrar(self) -> None:[m
+         carlos = Docente(2, "Carlos", "carlos@uni.edu", "clave456",[m
+                          disponibilidad=[BloqueHorario("Lunes", time(7), time(13)),[m
+[36m@@ -149,19 +191,33 @@[m [mclass Sistema:[m
+                                            [paralelo] if paralelo else []))[m
+         return f"Estudiante {nombre} registrado"[m
+ [m
+[31m-    def registrar_disponibilidad(self, docente, dia, inicio, fin) -> str:[m
+[32m+[m[32m    def registrar_disponibilidad(self, docente, dia, inicio, fin):[m
+         if docente is None:[m
+             raise ValueError("Seleccione un docente")[m
+[31m-        bloque = BloqueHorario(dia, self._hora(inicio, "La hora de inicio"), self._hora(fin, "La hora de fin"))[m
+[32m+[m[32m        bloque = BloqueHorario(dia, self._hora(inicio, "Inicio"), self._hora(fin, "Fin"))[m
+         docente.registrar_disponibilidad([bloque])[m
+         return f"Disponibilidad registrada: {bloque}"[m
+ [m
+[31m-    def asignar_horario(self, paralelo, docente, espacio, dia, inicio, fin) -> str:[m
+[32m+[m[32m    def guardar_horarios(self):[m
+[32m+[m[32m        self.fachada.guardar_horarios(self.periodo)[m
+[32m+[m[32m        return "Horarios guardados correctamente"[m
+[32m+[m
+[32m+[m[32m    def cargar_horarios(self):[m
+[32m+[m[32m        gestor = self.fachada.cargar_horarios([m
+[32m+[m[32m            self.docentes,[m
+[32m+[m[32m            list(self.admin.espacios),[m
+[32m+[m[32m            self.paralelos[m
+[32m+[m[32m        )[m
+[32m+[m[32m        self.periodo.reemplazar_gestor(gestor)[m
+[32m+[m[32m        self.gestor = gestor[m
+[32m+[m[32m        return "Horarios recuperados correctamente"[m
+[32m+[m
+[32m+[m[32m    def asignar_horario(self, paralelo, docente, espacio, dia, inicio, fin):[m
+         if None in (paralelo, docente, espacio):[m
+             raise ValueError("Complete paralelo, docente y espacio")[m
+[31m-        bloque = BloqueHorario(dia, self._hora(inicio, "La hora de inicio"), self._hora(fin, "La hora de fin"))[m
+[32m+[m[32m        bloque = BloqueHorario(dia, self._hora(inicio, "Inicio"), self._hora(fin, "Fin"))[m
+         self.gestor.agregar(Horario(paralelo, docente, espacio, bloque))[m
+[31m-        return f"Clase asignada: {bloque} · {paralelo.materia.codigo}-{paralelo.codigo}"[m
+[32m+[m[32m        return f"Clase asignada: {bloque}"[m
+ [m
+     # -- asistente: análisis y generación automática ----------------------[m
+     def faltan(self, p: Paralelo) -> float:[m
+[36m@@ -452,6 +508,20 @@[m [mclass PaginaInicio(tk.Frame):[m
+                 tk.Label(f, text=texto, bg=CARD, fg=TXT, font=F(10), wraplength=360, justify="left").pack(side="left", padx=8)[m
+             Boton(izq, "✦  Generar horarios automáticamente", self.app.autogenerar, ancho=290).pack(anchor="w", padx=20, pady=18)[m
+ [m
+[32m+[m[32m            Boton([m
+[32m+[m[32m                izq,[m
+[32m+[m[32m                "Guardar horarios",[m
+[32m+[m[32m                self.app.guardar_horarios,[m
+[32m+[m[32m                ancho=290[m
+[32m+[m[32m            ).pack(anchor="w", padx=20, pady=5)[m
+[32m+[m
+[32m+[m[32m            Boton([m
+[32m+[m[32m                izq,[m
+[32m+[m[32m                "Cargar horarios",[m
+[32m+[m[32m                self.app.cargar_horarios,[m
+[32m+[m[32m                ancho=290[m
+[32m+[m[32m            ).pack(anchor="w", padx=20, pady=5)[m
+[32m+[m[41m            [m
+             tk.Label(der, text="Avance por paralelo", bg=CARD, fg=TXT, font=F(12, True)).pack(anchor="w", padx=20, pady=(18, 10))[m
+             caja = tk.Frame(der, bg=CARD)[m
+             caja.pack(fill="x", padx=20, pady=(0, 14))[m
+[36m@@ -665,6 +735,21 @@[m [mclass App(tk.Tk):[m
+             self.toast("No había nada pendiente por generar", "info")[m
+         self.refrescar_todo()[m
+ [m
+[32m+[m[32m    def guardar_horarios(self):[m
+[32m+[m[32m        try:[m
+[32m+[m[32m            mensaje = self.sistema.guardar_horarios()[m
+[32m+[m[32m            self.toast(mensaje, "ok")[m
+[32m+[m[32m        except (OSError,) + ERRORES as e:[m
+[32m+[m[32m            self.toast(str(e), "err")[m
+[32m+[m
+[32m+[m[32m    def cargar_horarios(self):[m
+[32m+[m[32m        try:[m
+[32m+[m[32m            mensaje = self.sistema.cargar_horarios()[m
+[32m+[m[32m            self.refrescar_todo()[m
+[32m+[m[32m            self.toast(mensaje, "ok")[m
+[32m+[m[32m        except (OSError,) + ERRORES as e:[m
+[32m+[m[32m            self.toast(str(e), "err")[m
+[32m+[m
+     def toast(self, mensaje: str, tipo: str = "ok") -> None:[m
+         if self._toast is not None:[m
+             self._toast.destroy()[m
