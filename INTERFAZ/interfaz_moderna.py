@@ -678,6 +678,30 @@ class App(tk.Tk):
         return [(str(h.bloque), f"{h.paralelo.materia.codigo} · {h.paralelo.codigo}", h.docente.nombre, h.espacio.codigo)
                 for h in self.sistema.ordenados(horarios)]
 
+    def _filas_estudiantes_docente(self, docente):
+        """Devuelve los estudiantes inscritos en los paralelos que imparte el docente."""
+        s = self.sistema
+        horarios = [h for h in s.ordenados() if h.docente is docente]
+        paralelos = []
+        vistos = set()
+        for h in horarios:
+            if id(h.paralelo) not in vistos:
+                paralelos.append(h.paralelo)
+                vistos.add(id(h.paralelo))
+
+        filas = []
+        for paralelo in paralelos:
+            inscritos = [e for e in s.estudiantes if paralelo in e.paralelos]
+            if not inscritos:
+                filas.append((paralelo.materia.nombre, paralelo.codigo, "—",
+                              "Sin estudiantes inscritos", "—", "—"))
+                continue
+            for estudiante in inscritos:
+                filas.append((paralelo.materia.nombre, paralelo.codigo,
+                              estudiante.id_usuario, estudiante.nombre,
+                              estudiante.email, estudiante.carrera))
+        return filas
+
     def mostrar_principal(self) -> None:
         self._limpiar()
         u = self.usuario
@@ -813,12 +837,19 @@ class App(tk.Tk):
                               f"{s.gestor.horas_asignadas(p):g} / {p.materia.horas_semanales}",
                               "Completo" if s.gestor.materia_completa(p) else "Pendiente") for p in s.paralelos],
                     s.crear_paralelo)),
-                ("estudiantes", "✦", "Estudiantes", "Registro de estudiantes", crud(
+                ("estudiantes", "✦", "Estudiantes", "Registro de estudiantes y consulta de docentes", crud(
                     [("Nombre", "texto", None), ("Correo", "texto", None), ("Contraseña", "clave", None),
                      ("Carrera", "texto", None), ("Paralelo", "lista", lambda: s.paralelos)],
-                    ("ID", "Nombre", "Correo", "Carrera", "Paralelos"),
-                    lambda: [(e.id_usuario, e.nombre, e.email, e.carrera,
-                              ", ".join(f"{p.materia.codigo}-{p.codigo}" for p in e.paralelos) or "—") for e in s.estudiantes],
+                    ("Tipo", "ID", "Nombre", "Correo", "Carrera / Materias", "Paralelos / Asignación"),
+                    lambda: (
+                        [("Estudiante", e.id_usuario, e.nombre, e.email, e.carrera,
+                          ", ".join(f"{p.materia.codigo}-{p.codigo}" for p in e.paralelos) or "—")
+                         for e in s.estudiantes]
+                        + [("Docente", d.id_usuario, d.nombre, d.email,
+                            ", ".join(sorted({h.paralelo.materia.nombre for h in s.gestor.horarios if h.docente is d})) or "Sin materias",
+                            ", ".join(sorted({f"{h.paralelo.materia.codigo}-{h.paralelo.codigo}" for h in s.gestor.horarios if h.docente is d})) or "Sin paralelos")
+                           for d in s.docentes]
+                    ),
                     s.crear_estudiante)),
             ]
         mis = lambda: self._filas(self.mis_horarios())
@@ -827,6 +858,10 @@ class App(tk.Tk):
                    ("semana", "▦", "Semana", "Tu semana de un vistazo", PaginaSemana(c, self.mis_horarios))]
         if isinstance(self.usuario, Docente):
             u = self.usuario
+            paginas.append(("estudiantes_docente", "♧", "Mis estudiantes",
+                            "Estudiantes inscritos en cada materia y paralelo que impartes",
+                            crud([], ("Materia", "Paralelo", "ID", "Estudiante", "Correo", "Carrera"),
+                                 lambda: self._filas_estudiantes_docente(u))))
             paginas.append(("disp", "◐", "Mi disponibilidad", "Franjas en las que puedes dar clase", crud(
                 [("Día", "lista", lambda: DIAS), ("Inicio (HH:MM)", "texto", None), ("Fin (HH:MM)", "texto", None)],
                 ("Bloque", "Tipo"),
