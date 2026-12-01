@@ -11,14 +11,22 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections import Counter
-from datetime import datetime, time
+from datetime import datetime, time, date
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from soha_modelo import (
-    DIAS, Administrador, BloqueHorario, ConflictoHorarioError, DatoDuplicadoError,
-    Docente, Espacio, Estudiante, GestorHorarios, Horario, Materia, Paralelo, Usuario,
+from INTERFAZ.soha_modelo import (
+    DIAS, Administrador, BloqueHorario,
+    ConflictoHorarioError, DatoDuplicadoError,
+    Docente, Espacio, Estudiante,
+    GestorHorarios, Horario, Materia,
+    Paralelo, Usuario
 )
+
+from clases.grupo_academico import GrupoAcademico
+from clases.periodo_academico import PeriodoAcademico
+from clases.repositorio_horario import RepositorioHorarios
+from clases.fachada_soha import FachadaSOHA
 
 # ----------------------------------------------------------------------
 # Paleta y tipografía
@@ -42,12 +50,46 @@ def F(tam: int = 10, negrita: bool = False):
 # Lógica (sin Tkinter)
 # ======================================================================
 class Sistema:
+
+    
+    
     def __init__(self):
-        self.admin = Administrador(1, "Ana", "ana@uni.edu", "admin123")
-        self.gestor = GestorHorarios()
+        self.admin = Administrador(
+            1, "Ana", "ana@uni.edu", "admin123"
+        )
+
+        # Periodo académico de demostración
+        self.periodo = PeriodoAcademico(
+            "2026-2",
+            date(2026, 9, 1),
+            date(2027, 2, 28)
+        )
+
+        # Compartir el mismo gestor de horarios
+        self.gestor = self.periodo.gestor
+
         self.estudiantes: list[Estudiante] = []
         self.paralelos: list[Paralelo] = []
+
+        # Repositorio y patrón Facade
+        self.repositorio = RepositorioHorarios(
+            "horarios.json"
+        )
+
+        self.fachada = FachadaSOHA(
+            self.repositorio,
+            self.repositorio
+        )
+
         self._sembrar()
+
+        # Grupo académico de demostración
+        self.grupo = GrupoAcademico(
+            "G01", "Software", 4
+        )
+
+        for paralelo in self.paralelos:
+            self.grupo.agregar_paralelo(paralelo)
 
     def _sembrar(self) -> None:
         carlos = Docente(2, "Carlos", "carlos@uni.edu", "clave456",
@@ -151,19 +193,33 @@ class Sistema:
                                            [paralelo] if paralelo else []))
         return f"Estudiante {nombre} registrado"
 
-    def registrar_disponibilidad(self, docente, dia, inicio, fin) -> str:
+    def registrar_disponibilidad(self, docente, dia, inicio, fin):
         if docente is None:
             raise ValueError("Seleccione un docente")
-        bloque = BloqueHorario(dia, self._hora(inicio, "La hora de inicio"), self._hora(fin, "La hora de fin"))
+        bloque = BloqueHorario(dia, self._hora(inicio, "Inicio"), self._hora(fin, "Fin"))
         docente.registrar_disponibilidad([bloque])
         return f"Disponibilidad registrada: {bloque}"
 
-    def asignar_horario(self, paralelo, docente, espacio, dia, inicio, fin) -> str:
+    def guardar_horarios(self):
+        self.fachada.guardar_horarios(self.periodo)
+        return "Horarios guardados correctamente"
+
+    def cargar_horarios(self):
+        gestor = self.fachada.cargar_horarios(
+            self.docentes,
+            list(self.admin.espacios),
+            self.paralelos
+        )
+        self.periodo.reemplazar_gestor(gestor)
+        self.gestor = gestor
+        return "Horarios recuperados correctamente"
+
+    def asignar_horario(self, paralelo, docente, espacio, dia, inicio, fin):
         if None in (paralelo, docente, espacio):
             raise ValueError("Complete paralelo, docente y espacio")
-        bloque = BloqueHorario(dia, self._hora(inicio, "La hora de inicio"), self._hora(fin, "La hora de fin"))
+        bloque = BloqueHorario(dia, self._hora(inicio, "Inicio"), self._hora(fin, "Fin"))
         self.gestor.agregar(Horario(paralelo, docente, espacio, bloque))
-        return f"Clase asignada: {bloque} · {paralelo.materia.codigo}-{paralelo.codigo}"
+        return f"Clase asignada: {bloque}"
 
     # -- asistente: análisis y generación automática ----------------------
     def faltan(self, p: Paralelo) -> float:
@@ -458,6 +514,20 @@ class PaginaInicio(tk.Frame):
                 tk.Label(f, text=texto, bg=CARD, fg=TXT, font=F(10), wraplength=360, justify="left").pack(side="left", padx=8)
             Boton(izq, "✦  Generar horarios automáticamente", self.app.autogenerar, ancho=290).pack(anchor="w", padx=20, pady=18)
 
+            Boton(
+                izq,
+                "Guardar horarios",
+                self.app.guardar_horarios,
+                ancho=290
+            ).pack(anchor="w", padx=20, pady=5)
+
+            Boton(
+                izq,
+                "Cargar horarios",
+                self.app.cargar_horarios,
+                ancho=290
+            ).pack(anchor="w", padx=20, pady=5)
+            
             tk.Label(der, text="Avance por paralelo", bg=CARD, fg=TXT, font=F(12, True)).pack(anchor="w", padx=20, pady=(18, 10))
             caja = tk.Frame(der, bg=CARD)
             caja.pack(fill="x", padx=20, pady=(0, 14))
@@ -672,6 +742,21 @@ class App(tk.Tk):
         else:
             self.toast("No había nada pendiente por generar", "info")
         self.refrescar_todo()
+
+    def guardar_horarios(self):
+        try:
+            mensaje = self.sistema.guardar_horarios()
+            self.toast(mensaje, "ok")
+        except (OSError,) + ERRORES as e:
+            self.toast(str(e), "err")
+
+    def cargar_horarios(self):
+        try:
+            mensaje = self.sistema.cargar_horarios()
+            self.refrescar_todo()
+            self.toast(mensaje, "ok")
+        except (OSError,) + ERRORES as e:
+            self.toast(str(e), "err")
 
     def toast(self, mensaje: str, tipo: str = "ok") -> None:
         if self._toast is not None:

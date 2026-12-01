@@ -1,7 +1,21 @@
 # Patrón estructural: Facade (Fachada).
 # DIP: depende de interfaces, no del repositorio concreto.
 # OCP: admite diferentes implementaciones de almacenamiento.
+from INTERFAZ.soha_modelo import (
+    Horario,
+    Docente,
+    Espacio,
+    Paralelo,
+    GestorHorarios
+)
 
+from clases.interfaces import (
+    IGuardarHorarios,
+    ICargarHorarios
+)
+
+from clases.grupo_academico import GrupoAcademico
+from clases.periodo_academico import PeriodoAcademico
 class FachadaSOHA:
 
     def __init__(

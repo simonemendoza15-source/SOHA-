@@ -2,7 +2,24 @@
 # DIP: guardar depende de ILectorHorarios.
 # OCP y LSP: permite crear repositorios alternativos
 # que respeten las mismas interfaces.
+import json
+from datetime import time
 
+from INTERFAZ.soha_modelo import (
+    DatoDuplicadoError,
+    Horario,
+    Paralelo,
+    GestorHorarios,
+    Docente,
+    Espacio,
+    BloqueHorario
+)
+
+from clases.interfaces import (
+    ILectorHorarios,
+    IGuardarHorarios,
+    ICargarHorarios
+)
 class RepositorioHorarios(IGuardarHorarios, ICargarHorarios):
 
     def __init__(self, ruta: str):

@@ -1,6 +1,9 @@
 # SRP: administra la información del periodo académico.
-
+from datetime import date
+from INTERFAZ.soha_modelo import GestorHorarios
 class PeriodoAcademico:
+    def reemplazar_gestor(self, gestor: GestorHorarios):
+        self._gestor = gestor
 
     def __init__(
         self,
