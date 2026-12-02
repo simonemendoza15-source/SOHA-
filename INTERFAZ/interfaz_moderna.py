@@ -25,10 +25,10 @@ from INTERFAZ.soha_modelo import (
     Paralelo, Usuario
 )
 
-from clases.estrategias import AsignacionRepartida
-from clases.fabrica_usuarios import FabricaUsuarios
+from clases.clases.estrategias import AsignacionRepartida
+from clases.clases.fabrica_usuarios import FabricaUsuarios
 from clases.fachada_soha import FachadaSOHA
-from clases.generador_horarios import GeneradorHorarios
+from clases.clases.generador_horarios import GeneradorHorarios
 from clases.grupo_academico import GrupoAcademico
 from clases.interfaces import (
     ICargarHorarios, IEstrategiaAsignacion, IGuardarHorarios
