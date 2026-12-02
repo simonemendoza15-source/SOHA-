@@ -1,6 +1,8 @@
 """
 SOHA · Interfaz moderna (Tkinter, sin instalar nada extra).
-Ejecutar:  python interfaz_moderna.py        (necesita soha_modelo.py en la misma carpeta)
+
+Ejecutar desde la carpeta raíz del proyecto (la que contiene INTERFAZ/ y clases/):
+    python -m INTERFAZ.interfaz_moderna
 
 Cuentas de demostración:
     Administrador  ana@uni.edu     / admin123
@@ -11,7 +13,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections import Counter
-from datetime import datetime, time, date
+from datetime import time, date
 from tkinter import font as tkfont
 from tkinter import ttk
 
@@ -19,14 +21,20 @@ from INTERFAZ.soha_modelo import (
     DIAS, Administrador, BloqueHorario,
     ConflictoHorarioError, DatoDuplicadoError,
     Docente, Espacio, Estudiante,
-    GestorHorarios, Horario, Materia,
+    Horario, Materia,
     Paralelo, Usuario
 )
 
+from clases.estrategias import AsignacionRepartida
+from clases.fabrica_usuarios import FabricaUsuarios
+from clases.fachada_soha import FachadaSOHA
+from clases.generador_horarios import GeneradorHorarios
 from clases.grupo_academico import GrupoAcademico
+from clases.interfaces import (
+    ICargarHorarios, IEstrategiaAsignacion, IGuardarHorarios
+)
 from clases.periodo_academico import PeriodoAcademico
 from clases.repositorio_horario import RepositorioHorarios
-from clases.fachada_soha import FachadaSOHA
 
 # ----------------------------------------------------------------------
 # Paleta y tipografía
@@ -40,18 +48,27 @@ TINTES = [("#2b2358", "#c4b5ff"), ("#12343d", "#8aeaf8"), ("#3b2b16", "#fcd48a")
 FAM = "TkDefaultFont"
 ERRORES = (ValueError, TypeError, ConflictoHorarioError, DatoDuplicadoError)
 TIPOS_ESPACIO = ["Aula", "Laboratorio"]
+COLUMNAS_HORARIO = ("Día y hora", "Paralelo", "Docente", "Espacio")
 
 
 def F(tam: int = 10, negrita: bool = False):
     return (FAM, tam, "bold" if negrita else "normal")
 
 
-
 class Sistema:
+    """Coordina los datos de la aplicación.
 
-    
-    
-    def __init__(self):
+    DIP / inyección de dependencias: el repositorio de persistencia y la
+    estrategia de asignación se pueden inyectar; por defecto se usan JSON y
+    `AsignacionRepartida`.
+    """
+
+    def __init__(
+        self,
+        guardado: IGuardarHorarios | None = None,
+        carga: ICargarHorarios | None = None,
+        estrategia: IEstrategiaAsignacion | None = None,
+    ):
         self.admin = Administrador(
             1, "Ana", "ana@uni.edu", "admin123"
         )
@@ -69,15 +86,15 @@ class Sistema:
         self.estudiantes: list[Estudiante] = []
         self.paralelos: list[Paralelo] = []
 
-        # Repositorio y patrón Facade
-        self.repositorio = RepositorioHorarios(
-            "horarios.json"
+        # Repositorio y patrón Facade (dependencias inyectables)
+        repositorio = RepositorioHorarios("horarios.json")
+        self.fachada = FachadaSOHA(
+            guardado or repositorio,
+            carga or repositorio
         )
 
-        self.fachada = FachadaSOHA(
-            self.repositorio,
-            self.repositorio
-        )
+        # Patrón Strategy: algoritmo de asignación intercambiable
+        self.generador = GeneradorHorarios(estrategia or AsignacionRepartida())
 
         self._sembrar()
 
@@ -128,13 +145,6 @@ class Sistema:
             raise ValueError(f"{nombre} debe ser un número entero") from None
 
     @staticmethod
-    def _hora(texto, nombre: str) -> time:
-        try:
-            return datetime.strptime(str(texto).strip(), "%H:%M").time()
-        except ValueError:
-            raise ValueError(f"{nombre} debe tener formato HH:MM (ej. 08:30)") from None
-
-    @staticmethod
     def _req(texto, nombre: str) -> str:
         if not str(texto).strip():
             raise ValueError(f"{nombre} es obligatorio")
@@ -162,7 +172,9 @@ class Sistema:
 
     def crear_docente(self, nombre, email, clave) -> str:
         nombre, email = self._validar_usuario(nombre, email, clave)
-        self.admin.registrar_docente(Docente(self._nuevo_id(), nombre, email, clave))
+        # Patrón Factory: la fábrica decide qué clase instanciar
+        self.admin.registrar_docente(
+            FabricaUsuarios.crear("docente", self._nuevo_id(), nombre, email, clave))
         return f"Docente {nombre} registrado"
 
     def crear_materia(self, codigo, nombre, horas) -> str:
@@ -187,14 +199,15 @@ class Sistema:
     def crear_estudiante(self, nombre, email, clave, carrera, paralelo) -> str:
         nombre, email = self._validar_usuario(nombre, email, clave)
         carrera = self._req(carrera, "La carrera")
-        self.estudiantes.append(Estudiante(self._nuevo_id(), nombre, email, clave, carrera,
-                                           [paralelo] if paralelo else []))
+        self.estudiantes.append(FabricaUsuarios.crear(
+            "estudiante", self._nuevo_id(), nombre, email, clave,
+            carrera=carrera, paralelos=[paralelo] if paralelo else []))
         return f"Estudiante {nombre} registrado"
 
     def registrar_disponibilidad(self, docente, dia, inicio, fin):
         if docente is None:
             raise ValueError("Seleccione un docente")
-        bloque = BloqueHorario(dia, self._hora(inicio, "Inicio"), self._hora(fin, "Fin"))
+        bloque = BloqueHorario.desde_texto(dia, inicio, fin)
         docente.registrar_disponibilidad([bloque])
         return f"Disponibilidad registrada: {bloque}"
 
@@ -215,13 +228,13 @@ class Sistema:
     def asignar_horario(self, paralelo, docente, espacio, dia, inicio, fin):
         if None in (paralelo, docente, espacio):
             raise ValueError("Complete paralelo, docente y espacio")
-        bloque = BloqueHorario(dia, self._hora(inicio, "Inicio"), self._hora(fin, "Fin"))
+        bloque = BloqueHorario.desde_texto(dia, inicio, fin)
         self.gestor.agregar(Horario(paralelo, docente, espacio, bloque))
         return f"Clase asignada: {bloque}"
 
     # -- asistente: análisis y generación automática ----------------------
     def faltan(self, p: Paralelo) -> float:
-        return p.materia.horas_semanales - self.gestor.horas_asignadas(p)
+        return self.generador.horas_faltantes(p, self.gestor)
 
     def estadisticas(self) -> dict:
         return {"docentes": len(self.docentes), "espacios": len(self.admin.espacios),
@@ -246,38 +259,10 @@ class Sistema:
             out.insert(0, ("ok", "Todos los paralelos tienen su carga completa"))
         return out or [("info", "Registra docentes, espacios y paralelos para empezar")]
 
-    def _es_valido(self, h: Horario) -> bool:
-        return (h.docente.esta_disponible(h.bloque)
-                and h.espacio.capacidad >= h.paralelo.num_estudiantes
-                and not any(h.motivo_choque(o) for o in self.gestor.horarios))
-
-    def _buscar_hueco(self, p: Paralelo) -> Horario | None:
-        carga_dia = Counter(h.bloque.dia for h in self.gestor.horarios if h.paralelo is p)
-        previos = {id(h.docente) for h in self.gestor.horarios if h.paralelo is p}
-        docentes = sorted(self.docentes, key=lambda d: id(d) not in previos)
-        espacios = sorted(self.admin.espacios, key=lambda e: e.capacidad)       # el más ajustado
-        for dia in sorted(DIAS, key=lambda d: carga_dia[d]):                    # reparte la carga
-            for hora in range(7, 19):
-                bloque = BloqueHorario(dia, time(hora), time(hora + 1))
-                for d in docentes:
-                    for e in espacios:
-                        cand = Horario(p, d, e, bloque)
-                        if self._es_valido(cand):
-                            return cand
-        return None
-
-    def autogenerar(self) -> tuple[int, list[str]]:
-        creadas, pendientes = 0, []
-        for p in self.paralelos:
-            while self.faltan(p) > 0:
-                h = self._buscar_hueco(p)
-                if h is None:
-                    pendientes.append(f"{p.materia.codigo}-{p.codigo}")
-                    break
-                self.gestor.agregar(h)
-                creadas += 1
-        return creadas, pendientes
-
+    def autogenerar(self):
+        """Delega en GeneradorHorarios (SRP). Devuelve (creadas, pendientes)."""
+        return self.generador.generar(
+            self.paralelos, self.docentes, list(self.admin.espacios), self.gestor)
 
 
 def _rr(c: tk.Canvas, x1, y1, x2, y2, r, **kw):
@@ -339,7 +324,6 @@ def aplicar_estilos(root: tk.Tk) -> None:
                  arrowcolor=MUTED, lightcolor=CARD2, darkcolor=CARD2)
     for opcion, valor in (("background", FIELD), ("foreground", TXT), ("selectBackground", ACC), ("selectForeground", "#fff")):
         root.option_add(f"*TCombobox*Listbox.{opcion}", valor)
-
 
 
 class PaginaCrud(tk.Frame):
@@ -462,6 +446,7 @@ class PaginaInicio(tk.Frame):
     def _barra(self, padre, fraccion):
         c = tk.Canvas(padre, height=8, bg=CARD, highlightthickness=0)
         c.pack(fill="x", pady=(2, 10))
+
         def dibujar(_e=None, c=c):
             c.delete("all")
             w = max(c.winfo_width(), 10)
@@ -521,7 +506,7 @@ class PaginaInicio(tk.Frame):
                 self.app.cargar_horarios,
                 ancho=290
             ).pack(anchor="w", padx=20, pady=5)
-            
+
             tk.Label(der, text="Avance por paralelo", bg=CARD, fg=TXT, font=F(12, True)).pack(anchor="w", padx=20, pady=(18, 10))
             caja = tk.Frame(der, bg=CARD)
             caja.pack(fill="x", padx=20, pady=(0, 14))
@@ -625,7 +610,6 @@ class ItemMenu(tk.Frame):
         self._pintar(False)
 
 
-
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -670,7 +654,6 @@ class App(tk.Tk):
         self.usuario = None
         self.mostrar_login()
 
-   
     def mis_horarios(self):
         return self.usuario.consultar_horario(list(self.sistema.gestor.horarios))
 
@@ -795,79 +778,99 @@ class App(tk.Tk):
             self._toast = None
 
     # -- páginas por rol -----------------------------------------------------
+    # OCP: cada rol tiene su constructor de páginas; un rol nuevo = una entrada nueva.
     def _definir_paginas(self):
-        s, a, c = self.sistema, self.sistema.admin, self.cuerpo
-        crud = lambda *args, **kw: PaginaCrud(c, self, *args, **kw)
-        inicio = ("inicio", "⌂", "Inicio", "Resumen general", PaginaInicio(c, self))
-        cols_h = ("Día y hora", "Paralelo", "Docente", "Espacio")
+        por_rol = {
+            Administrador: self._paginas_administrador,
+            Docente: self._paginas_docente,
+            Estudiante: self._paginas_estudiante,
+        }
+        return por_rol[type(self.usuario)]()
 
-        if isinstance(self.usuario, Administrador):
-            return [
-                inicio,
-                ("horarios", "◷", "Horarios", "Asigna clases validando choques, capacidad y disponibilidad", crud(
-                    [("Paralelo", "lista", lambda: s.paralelos), ("Docente", "lista", lambda: s.docentes),
-                     ("Espacio", "lista", lambda: a.espacios), ("Día", "lista", lambda: DIAS),
-                     ("Inicio (HH:MM)", "texto", None), ("Fin (HH:MM)", "texto", None)],
-                    cols_h, lambda: self._filas(None), s.asignar_horario, "Asignar")),
-                ("semana", "▦", "Semana", "Vista semanal de todas las clases", PaginaSemana(c, lambda: list(s.gestor.horarios))),
-                ("disp", "◐", "Disponibilidad", "Franjas en las que cada docente puede dar clase", crud(
-                    [("Docente", "lista", lambda: s.docentes), ("Día", "lista", lambda: DIAS),
-                     ("Inicio (HH:MM)", "texto", None), ("Fin (HH:MM)", "texto", None)],
-                    ("Docente", "Bloque", "Tipo"),
-                    lambda: [(d.nombre, str(b), "Disponible") for d in s.docentes for b in d.disponibilidad]
-                            + [(d.nombre, str(b), "Descanso") for d in s.docentes for b in d.descansos],
-                    s.registrar_disponibilidad, "Registrar")),
-                ("docentes", "☺", "Docentes", "Registro de docentes", crud(
-                    [("Nombre", "texto", None), ("Correo", "texto", None), ("Contraseña", "clave", None)],
-                    ("ID", "Nombre", "Correo", "Disponibilidad"),
-                    lambda: [(d.id_usuario, d.nombre, d.email, f"{len(d.disponibilidad)} bloque(s)") for d in s.docentes],
-                    s.crear_docente)),
-                ("materias", "✎", "Materias", "Asignaturas y carga horaria", crud(
-                    [("Código", "texto", None), ("Nombre", "texto", None), ("Horas semanales", "texto", None)],
-                    ("Código", "Nombre", "Horas semanales"),
-                    lambda: [(m.codigo, m.nombre, m.horas_semanales) for m in a.materias], s.crear_materia)),
-                ("espacios", "▣", "Espacios", "Aulas y laboratorios", crud(
-                    [("Código", "texto", None), ("Capacidad", "texto", None), ("Tipo", "lista", lambda: TIPOS_ESPACIO)],
-                    ("Código", "Tipo", "Capacidad"),
-                    lambda: [(e.codigo, e.tipo, e.capacidad) for e in a.espacios], s.crear_espacio)),
-                ("paralelos", "☰", "Paralelos", "Grupos de estudiantes por materia", crud(
-                    [("Curso", "texto", None), ("Materia", "lista", lambda: a.materias), ("Estudiantes", "texto", None)],
-                    ("Paralelo", "Materia", "Estudiantes", "Horas asignadas", "Estado"),
-                    lambda: [(p.codigo, p.materia.nombre, p.num_estudiantes,
-                              f"{s.gestor.horas_asignadas(p):g} / {p.materia.horas_semanales}",
-                              "Completo" if s.gestor.materia_completa(p) else "Pendiente") for p in s.paralelos],
-                    s.crear_paralelo)),
-                ("estudiantes", "✦", "Estudiantes", "Registro de estudiantes y consulta de docentes", crud(
-                    [("Nombre", "texto", None), ("Correo", "texto", None), ("Contraseña", "clave", None),
-                     ("Carrera", "texto", None), ("Paralelo", "lista", lambda: s.paralelos)],
-                    ("Tipo", "ID", "Nombre", "Correo", "Carrera / Materias", "Paralelos / Asignación"),
-                    lambda: (
-                        [("Estudiante", e.id_usuario, e.nombre, e.email, e.carrera,
-                          ", ".join(f"{p.materia.codigo}-{p.codigo}" for p in e.paralelos) or "—")
-                         for e in s.estudiantes]
-                        + [("Docente", d.id_usuario, d.nombre, d.email,
-                            ", ".join(sorted({h.paralelo.materia.nombre for h in s.gestor.horarios if h.docente is d})) or "Sin materias",
-                            ", ".join(sorted({f"{h.paralelo.materia.codigo}-{h.paralelo.codigo}" for h in s.gestor.horarios if h.docente is d})) or "Sin paralelos")
-                           for d in s.docentes]
-                    ),
-                    s.crear_estudiante)),
-            ]
-        mis = lambda: self._filas(self.mis_horarios())
-        paginas = [inicio,
-                   ("mi", "◷", "Mi horario", "Tus clases ordenadas por día", crud([], cols_h, mis)),
-                   ("semana", "▦", "Semana", "Tu semana de un vistazo", PaginaSemana(c, self.mis_horarios))]
-        if isinstance(self.usuario, Docente):
-            u = self.usuario
-            paginas.append(("estudiantes_docente", "♧", "Mis estudiantes",
-                            "Estudiantes inscritos en cada materia y paralelo que impartes",
-                            crud([], ("Materia", "Paralelo", "ID", "Estudiante", "Correo", "Carrera"),
-                                 lambda: self._filas_estudiantes_docente(u))))
-            paginas.append(("disp", "◐", "Mi disponibilidad", "Franjas en las que puedes dar clase", crud(
+    def _crud(self, *args, **kw):
+        return PaginaCrud(self.cuerpo, self, *args, **kw)
+
+    def _pagina_inicio(self):
+        return ("inicio", "⌂", "Inicio", "Resumen general", PaginaInicio(self.cuerpo, self))
+
+    def _paginas_administrador(self):
+        s, a, c = self.sistema, self.sistema.admin, self.cuerpo
+        crud = self._crud
+        return [
+            self._pagina_inicio(),
+            ("horarios", "◷", "Horarios", "Asigna clases validando choques, capacidad y disponibilidad", crud(
+                [("Paralelo", "lista", lambda: s.paralelos), ("Docente", "lista", lambda: s.docentes),
+                 ("Espacio", "lista", lambda: a.espacios), ("Día", "lista", lambda: DIAS),
+                 ("Inicio (HH:MM)", "texto", None), ("Fin (HH:MM)", "texto", None)],
+                COLUMNAS_HORARIO, lambda: self._filas(None), s.asignar_horario, "Asignar")),
+            ("semana", "▦", "Semana", "Vista semanal de todas las clases",
+             PaginaSemana(c, lambda: list(s.gestor.horarios))),
+            ("disp", "◐", "Disponibilidad", "Franjas en las que cada docente puede dar clase", crud(
+                [("Docente", "lista", lambda: s.docentes), ("Día", "lista", lambda: DIAS),
+                 ("Inicio (HH:MM)", "texto", None), ("Fin (HH:MM)", "texto", None)],
+                ("Docente", "Bloque", "Tipo"),
+                lambda: [(d.nombre, str(b), "Disponible") for d in s.docentes for b in d.disponibilidad]
+                        + [(d.nombre, str(b), "Descanso") for d in s.docentes for b in d.descansos],
+                s.registrar_disponibilidad, "Registrar")),
+            ("docentes", "☺", "Docentes", "Registro de docentes", crud(
+                [("Nombre", "texto", None), ("Correo", "texto", None), ("Contraseña", "clave", None)],
+                ("ID", "Nombre", "Correo", "Disponibilidad"),
+                lambda: [(d.id_usuario, d.nombre, d.email, f"{len(d.disponibilidad)} bloque(s)") for d in s.docentes],
+                s.crear_docente)),
+            ("materias", "✎", "Materias", "Asignaturas y carga horaria", crud(
+                [("Código", "texto", None), ("Nombre", "texto", None), ("Horas semanales", "texto", None)],
+                ("Código", "Nombre", "Horas semanales"),
+                lambda: [(m.codigo, m.nombre, m.horas_semanales) for m in a.materias], s.crear_materia)),
+            ("espacios", "▣", "Espacios", "Aulas y laboratorios", crud(
+                [("Código", "texto", None), ("Capacidad", "texto", None), ("Tipo", "lista", lambda: TIPOS_ESPACIO)],
+                ("Código", "Tipo", "Capacidad"),
+                lambda: [(e.codigo, e.tipo, e.capacidad) for e in a.espacios], s.crear_espacio)),
+            ("paralelos", "☰", "Paralelos", "Grupos de estudiantes por materia", crud(
+                [("Curso", "texto", None), ("Materia", "lista", lambda: a.materias), ("Estudiantes", "texto", None)],
+                ("Paralelo", "Materia", "Estudiantes", "Horas asignadas", "Estado"),
+                lambda: [(p.codigo, p.materia.nombre, p.num_estudiantes,
+                          f"{s.gestor.horas_asignadas(p):g} / {p.materia.horas_semanales}",
+                          "Completo" if s.gestor.materia_completa(p) else "Pendiente") for p in s.paralelos],
+                s.crear_paralelo)),
+            ("estudiantes", "✦", "Estudiantes", "Registro de estudiantes y consulta de docentes", crud(
+                [("Nombre", "texto", None), ("Correo", "texto", None), ("Contraseña", "clave", None),
+                 ("Carrera", "texto", None), ("Paralelo", "lista", lambda: s.paralelos)],
+                ("Tipo", "ID", "Nombre", "Correo", "Carrera / Materias", "Paralelos / Asignación"),
+                lambda: (
+                    [("Estudiante", e.id_usuario, e.nombre, e.email, e.carrera,
+                      ", ".join(f"{p.materia.codigo}-{p.codigo}" for p in e.paralelos) or "—")
+                     for e in s.estudiantes]
+                    + [("Docente", d.id_usuario, d.nombre, d.email,
+                        ", ".join(sorted({h.paralelo.materia.nombre for h in s.gestor.horarios if h.docente is d})) or "Sin materias",
+                        ", ".join(sorted({f"{h.paralelo.materia.codigo}-{h.paralelo.codigo}" for h in s.gestor.horarios if h.docente is d})) or "Sin paralelos")
+                       for d in s.docentes]
+                ),
+                s.crear_estudiante)),
+        ]
+
+    def _paginas_estudiante(self):
+        c = self.cuerpo
+        return [
+            self._pagina_inicio(),
+            ("mi", "◷", "Mi horario", "Tus clases ordenadas por día",
+             self._crud([], COLUMNAS_HORARIO, lambda: self._filas(self.mis_horarios()))),
+            ("semana", "▦", "Semana", "Tu semana de un vistazo", PaginaSemana(c, self.mis_horarios)),
+        ]
+
+    def _paginas_docente(self):
+        s, u = self.sistema, self.usuario
+        return self._paginas_estudiante() + [
+            ("estudiantes_docente", "♧", "Mis estudiantes",
+             "Estudiantes inscritos en cada materia y paralelo que impartes",
+             self._crud([], ("Materia", "Paralelo", "ID", "Estudiante", "Correo", "Carrera"),
+                        lambda: self._filas_estudiantes_docente(u))),
+            ("disp", "◐", "Mi disponibilidad", "Franjas en las que puedes dar clase", self._crud(
                 [("Día", "lista", lambda: DIAS), ("Inicio (HH:MM)", "texto", None), ("Fin (HH:MM)", "texto", None)],
                 ("Bloque", "Tipo"),
-                lambda: [(str(b), "Disponible") for b in u.disponibilidad] + [(str(b), "Descanso") for b in u.descansos],
-                lambda dia, ini, fin: s.registrar_disponibilidad(u, dia, ini, fin), "Registrar")))
-        return paginas
+                lambda: [(str(b), "Disponible") for b in u.disponibilidad]
+                        + [(str(b), "Descanso") for b in u.descansos],
+                lambda dia, ini, fin: s.registrar_disponibilidad(u, dia, ini, fin), "Registrar")),
+        ]
 
 
 if __name__ == "__main__":

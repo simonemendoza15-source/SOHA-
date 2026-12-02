@@ -1,5 +1,15 @@
-# SRP: se encarga de administrar los grupos académicos.
+"""Grupo académico: conjunto de paralelos de una carrera y semestre.
 
+Relación de agregación con `Paralelo` (los paralelos existen sin el grupo).
+"""
+from __future__ import annotations
+
+from typing import Iterable
+
+from INTERFAZ.soha_modelo import DatoDuplicadoError, Horario, Paralelo
+
+
+# SRP: se encarga de administrar los grupos académicos.
 class GrupoAcademico:
 
     def __init__(self, codigo: str, carrera: str, semestre: int):
@@ -17,10 +27,21 @@ class GrupoAcademico:
         return self._codigo
 
     @property
+    def carrera(self) -> str:
+        return self._carrera
+
+    @property
+    def semestre(self) -> int:
+        return self._semestre
+
+    @property
     def paralelos(self) -> tuple[Paralelo, ...]:
         return tuple(self._paralelos)
 
     def agregar_paralelo(self, paralelo: Paralelo) -> None:
+
+        if not isinstance(paralelo, Paralelo):
+            raise TypeError("Se esperaba un Paralelo")
 
         for existente in self._paralelos:
 
@@ -48,7 +69,6 @@ class GrupoAcademico:
 
 
 # SRP: clase independiente para consultar horarios.
-
 class ConsultaHorariosGrupo:
 
     @staticmethod

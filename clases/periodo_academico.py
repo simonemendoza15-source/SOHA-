@@ -1,9 +1,16 @@
+"""Periodo académico: rango de fechas con su gestor de horarios.
+
+Relación de composición con `GestorHorarios` (el periodo es dueño de su gestor).
+"""
+from __future__ import annotations
+
 # SRP: administra la información del periodo académico.
 from datetime import date
+
 from INTERFAZ.soha_modelo import GestorHorarios
+
+
 class PeriodoAcademico:
-    def reemplazar_gestor(self, gestor: GestorHorarios):
-        self._gestor = gestor
 
     def __init__(
         self,
@@ -38,8 +45,21 @@ class PeriodoAcademico:
         return self._codigo
 
     @property
+    def fecha_inicio(self) -> date:
+        return self._fecha_inicio
+
+    @property
+    def fecha_fin(self) -> date:
+        return self._fecha_fin
+
+    @property
     def gestor(self) -> GestorHorarios:
         return self._gestor
+
+    def reemplazar_gestor(self, gestor: GestorHorarios) -> None:
+        if not isinstance(gestor, GestorHorarios):
+            raise TypeError("Se esperaba un GestorHorarios")
+        self._gestor = gestor
 
     def contiene_fecha(self, fecha: date) -> bool:
 

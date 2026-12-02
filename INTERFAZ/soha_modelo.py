@@ -5,7 +5,8 @@ import hmac
 import logging
 import os
 from abc import ABC, abstractmethod
-from datetime import time
+from datetime import datetime, time
+from functools import singledispatchmethod
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,17 @@ class BloqueHorario:
         self._dia = dia
         self._hora_inicio = hora_inicio
         self._hora_fin = hora_fin
+
+    # -- "Sobrecarga" de constructor (Python no sobrecarga por firma) ----
+    @classmethod
+    def desde_texto(cls, dia: str, inicio: str, fin: str) -> BloqueHorario:
+        """Constructor alternativo: recibe las horas como texto 'HH:MM'."""
+        try:
+            h_ini = datetime.strptime(inicio.strip(), "%H:%M").time()
+            h_fin = datetime.strptime(fin.strip(), "%H:%M").time()
+        except ValueError:
+            raise ValueError("Las horas deben tener formato HH:MM (ej. 08:30)") from None
+        return cls(dia, h_ini, h_fin)
 
     @property
     def dia(self) -> str:
@@ -386,6 +398,20 @@ class GestorHorarios:
 
     def materia_completa(self, paralelo: Paralelo) -> bool:
         return self.horas_asignadas(paralelo) >= paralelo.materia.horas_semanales
+
+    # -- Sobrecarga de método: mismo nombre, comportamiento según el tipo ---
+    @singledispatchmethod
+    def horas_de(self, entidad) -> float:
+        raise TypeError(f"No se pueden calcular horas para {type(entidad).__name__}")
+
+    @horas_de.register(Paralelo)
+    def _(self, entidad: Paralelo) -> float:
+        return self.horas_asignadas(entidad)
+
+    @horas_de.register(Docente)
+    def _(self, entidad: Docente) -> float:
+        return sum(h.bloque.duracion_horas()
+                   for h in self._horarios if h.docente is entidad)
 
 
 if __name__ == "__main__":
